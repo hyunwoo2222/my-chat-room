@@ -1,0 +1,265 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>스페이스X 채팅방</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #07152e, #183d70);
+  color: #fff;
+  min-height: 100vh;
+  padding: 30px 15px;
+}
+.container {
+  max-width: 850px;
+  margin: auto;
+  background: #fff;
+  color: #172b4d;
+  padding: 28px;
+  border-radius: 20px;
+  box-shadow: 0 10px 35px #0005;
+}
+h1 { color: #12366b; }
+input {
+  padding: 13px;
+  border: 1px solid #ccd5e5;
+  border-radius: 9px;
+  width: 100%;
+  margin: 7px 0;
+}
+button {
+  padding: 12px 17px;
+  border: none;
+  border-radius: 9px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+  font-weight: bold;
+}
+button:hover { background: #174bbd; }
+.hidden { display: none !important; }
+.small { color: #718096; font-size: 14px; }
+#messages {
+  height: 350px;
+  overflow-y: auto;
+  background: #f0f5fc;
+  padding: 15px;
+  border-radius: 12px;
+  margin: 15px 0;
+}
+.message { margin: 10px 0; overflow-wrap: anywhere; }
+.message strong { color: #2563eb; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+#chatLayout {
+  display: grid;
+  grid-template-columns: 1fr 230px;
+  gap: 15px;
+}
+#hostPanel {
+  background: #edf3fc;
+  padding: 13px;
+  border-radius: 12px;
+}
+.person {
+  padding: 10px 0;
+  border-bottom: 1px solid #ddd;
+}
+.danger { background: #dc3545; }
+.notice {
+  background: #e4efff;
+  padding: 12px;
+  border-radius: 9px;
+}
+@media(max-width:650px) {
+  #chatLayout { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<section id="entryScreen">
+<h1>🚀 스페이스X</h1>
+<p>우주와 미래 기술을 좋아하는 사람들이 모이는 공간</p>
+<p class="small">방장이 먼저 들어와야 입장할 수 있어요.</p>
+
+<div class="row">
+<input id="nickname" placeholder="닉네임 입력">
+<button id="requestBtn">입장 요청하기</button>
+</div>
+
+<p id="entryStatus" class="small"></p>
+
+<hr>
+<h3>방장 입장</h3>
+<div class="row">
+<input id="password" type="password" placeholder="방장 암호">
+<button id="hostBtn">방장으로 입장</button>
+</div>
+</section>
+
+<section id="waitingScreen" class="hidden">
+<h2>입장 확인 중</h2>
+<p>방장이 수락하면 바로 들어가요.</p>
+</section>
+
+<section id="chatScreen" class="hidden">
+<h1>🚀 스페이스X</h1>
+<p class="small">현재 참여 중: <span id="onlineCount">0</span>명</p>
+
+<div id="notice" class="notice hidden"></div>
+
+<div id="chatLayout">
+<div>
+<div id="messages"></div>
+<form id="messageForm" class="row">
+<input id="messageInput" placeholder="메시지를 입력하세요">
+<button>보내기</button>
+</form>
+</div>
+
+<aside id="hostPanel" class="hidden">
+<h3>입장 대기자</h3>
+<div id="pendingList">대기자가 없어요.</div>
+
+<hr>
+<h3>방장 기능</h3>
+<input id="noticeInput" placeholder="공지 내용">
+<button id="noticeBtn">공지 등록</button>
+<br><br>
+<button id="closeBtn" class="danger">방 닫기</button>
+</aside>
+</div>
+</section>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = id => document.getElementById(id);
+
+function showScreen(id) {
+  ["entryScreen","waitingScreen","chatScreen"]
+  .forEach(x => $(x).classList.toggle("hidden",x !== id));
+}
+
+function addMessage(name,text,system=false) {
+  const p = document.createElement("p");
+  p.className = "message";
+  const strong = document.createElement("strong");
+  strong.textContent = system ? "[안내] " : name + ": ";
+  const span = document.createElement("span");
+  span.textContent = text;
+  p.append(strong,span);
+  $("messages").append(p);
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+$("requestBtn").onclick = () => {
+  const name = $("nickname").value.trim();
+  if (!name) return alert("닉네임을 입력하세요.");
+  socket.emit("request-entry",name);
+};
+
+$("hostBtn").onclick = () => {
+  socket.emit("host-login",$("password").value);
+};
+
+$("messageForm").onsubmit = e => {
+  e.preventDefault();
+  const text = $("messageInput").value.trim();
+  if (!text) return;
+  socket.emit("chat-message",text);
+  $("messageInput").value = "";
+};
+
+$("noticeBtn").onclick = () => {
+  socket.emit("set-notice",$("noticeInput").value);
+  $("noticeInput").value = "";
+};
+
+$("closeBtn").onclick = () => {
+  if (confirm("정말 방을 닫을까요?"))
+    socket.emit("close-room");
+};
+
+function drawPending(list) {
+  $("pendingList").replaceChildren();
+
+  if (!list.length) {
+    $("pendingList").textContent = "대기자가 없어요.";
+    return;
+  }
+
+  list.forEach(person => {
+    const div = document.createElement("div");
+    div.className = "person";
+
+    const name = document.createElement("span");
+    name.textContent = person.name + " ";
+
+    const yes = document.createElement("button");
+    yes.textContent = "수락";
+    yes.onclick = () => socket.emit("approve",person.id);
+
+    const no = document.createElement("button");
+    no.textContent = "거절";
+    no.className = "danger";
+    no.onclick = () => socket.emit("reject",person.id);
+
+    div.append(name,yes,no);
+    $("pendingList").append(div);
+  });
+}
+
+socket.on("entry-pending",() => showScreen("waitingScreen"));
+
+socket.on("joined",data => {
+  $("hostPanel").classList.toggle("hidden",data.role !== "host");
+  $("messages").replaceChildren();
+  showScreen("chatScreen");
+  data.history.forEach(m => addMessage(m.name,m.text,m.system));
+
+  if (data.notice) {
+    $("notice").textContent = "공지: " + data.notice;
+    $("notice").classList.remove("hidden");
+  }
+});
+
+socket.on("chat-message",m =>
+  addMessage(m.name,m.text,m.system)
+);
+
+socket.on("pending-list",drawPending);
+
+socket.on("online-count",n =>
+  $("onlineCount").textContent = n
+);
+
+socket.on("room-notice",text => {
+  $("notice").textContent = "공지: " + text;
+  $("notice").classList.remove("hidden");
+});
+
+socket.on("entry-rejected",() => {
+  showScreen("entryScreen");
+  $("entryStatus").textContent = "입장이 거절되었어요.";
+});
+
+socket.on("room-closed",() => {
+  alert("방장이 채팅방을 닫았어요.");
+  location.reload();
+});
+
+socket.on("app-error",msg => alert(msg));
+</script>
+</body>
+</html>
