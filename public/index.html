@@ -1,0 +1,594 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPACE X - 우주 채팅방</title>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap');
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Noto Sans KR', sans-serif;
+  color: white;
+  background:
+    radial-gradient(circle at 15% 20%, #6536a8 0, transparent 25%),
+    radial-gradient(circle at 85% 70%, #342a80 0, transparent 30%),
+    linear-gradient(135deg, #080c29, #17103c, #090d27);
+  overflow-x: hidden;
+}
+
+body::before {
+  content: "✦   ·      ✧       ·   ✦       ·      ✧";
+  position: fixed;
+  inset: 0;
+  color: #fff;
+  font-size: 25px;
+  letter-spacing: 25px;
+  line-height: 100px;
+  opacity: 0.35;
+  pointer-events: none;
+  word-break: break-all;
+  z-index: -1;
+}
+
+.planet {
+  position: fixed;
+  right: 8%;
+  top: 9%;
+  font-size: 95px;
+  filter: drop-shadow(0 0 25px #a58aff);
+  opacity: .8;
+  pointer-events: none;
+  animation: float 5s ease-in-out infinite;
+}
+
+@keyframes float {
+  50% { transform: translateY(-15px) rotate(8deg); }
+}
+
+.container {
+  width: min(900px, 92%);
+  margin: 50px auto;
+  position: relative;
+  z-index: 1;
+}
+
+.panel {
+  background: rgba(17, 20, 57, .88);
+  border: 1px solid rgba(179, 145, 255, .4);
+  border-radius: 22px;
+  padding: 35px;
+  box-shadow: 0 0 40px rgba(118, 76, 255, .2);
+  backdrop-filter: blur(12px);
+}
+
+h1, h2 {
+  font-family: 'Orbitron', sans-serif;
+  text-align: center;
+}
+
+h1 {
+  font-size: clamp(30px, 7vw, 48px);
+  color: #d7c5ff;
+  text-shadow: 0 0 20px #966aff;
+  letter-spacing: 5px;
+}
+
+.subtitle {
+  text-align: center;
+  color: #c3b7e9;
+  margin-bottom: 30px;
+}
+
+label {
+  display: block;
+  margin: 14px 0 8px;
+  color: #d7c5ff;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid #65569e;
+  background: #0c1030;
+  color: white;
+  outline: none;
+  font-size: 15px;
+}
+
+input:focus {
+  border-color: #b89aff;
+  box-shadow: 0 0 10px #8861df;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  padding: 13px 20px;
+  border-radius: 10px;
+  color: white;
+  background: linear-gradient(100deg, #7748cf, #a45ce4);
+  font-weight: bold;
+  transition: .2s;
+}
+
+button:hover {
+  filter: brightness(1.2);
+  transform: translateY(-2px);
+}
+
+.main-btn {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.host-login {
+  border-top: 1px solid #49416f;
+  margin-top: 30px;
+  padding-top: 20px;
+}
+
+.host-login small {
+  color: #a99acb;
+}
+
+.notice {
+  text-align: center;
+  color: #c9baff;
+  margin-top: 20px;
+  line-height: 1.8;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#waiting {
+  text-align: center;
+  padding: 75px 20px;
+}
+
+.orbit {
+  font-size: 65px;
+  animation: float 3s infinite;
+}
+
+#chatScreen {
+  padding: 20px;
+}
+
+.chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid #51437d;
+  padding-bottom: 15px;
+}
+
+.chat-header h2 {
+  margin: 0;
+  color: #d8c7ff;
+}
+
+#memberCount {
+  color: #c5b1ff;
+}
+
+#messages {
+  height: 380px;
+  overflow-y: auto;
+  padding: 15px 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.message {
+  background: rgba(105, 78, 173, .22);
+  border: 1px solid rgba(180, 151, 255, .2);
+  border-radius: 12px;
+  padding: 12px;
+  max-width: 85%;
+  overflow-wrap: anywhere;
+}
+
+.message .name {
+  color: #c7aaff;
+  font-weight: bold;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.message .time {
+  color: #9589b8;
+  font-size: 11px;
+  margin-left: 8px;
+}
+
+.message.host {
+  border-color: #b38aff;
+}
+
+.message p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.send-area {
+  display: flex;
+  gap: 10px;
+}
+
+.send-area input {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-panel {
+  margin-top: 25px;
+  padding: 20px;
+  border: 1px solid #a17ae9;
+  border-radius: 15px;
+  background: rgba(79, 48, 135, .25);
+}
+
+.admin-panel h3 {
+  color: #d9c7ff;
+}
+
+.pending-user {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #504276;
+  flex-wrap: wrap;
+}
+
+.actions {
+  display: flex;
+  gap: 7px;
+}
+
+.accept {
+  background: #367d8c;
+}
+
+.reject {
+  background: #994c75;
+}
+
+.close-room {
+  width: 100%;
+  background: #a83c68;
+  margin-top: 20px;
+}
+
+#status {
+  text-align: center;
+  color: #ffb4d0;
+  margin-top: 15px;
+}
+
+@media(max-width:600px) {
+  .container { margin: 20px auto; }
+  .panel { padding: 20px; }
+  #messages { height: 350px; }
+  .planet { font-size: 60px; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="planet">🪐</div>
+
+<div class="container">
+
+  <!-- 화면 1: 입구 -->
+  <section id="entrance" class="panel">
+
+    <h1>SPACE X</h1>
+
+    <p class="subtitle">
+      ✦ 우주를 사랑하는 사람들의 특별한 모임 ✦
+      <br>
+      별과 행성, 우주여행에 대한 이야기를 나눠요.
+    </p>
+
+    <div style="text-align:center;font-size:35px">
+      🌙 ✨ 🚀 ✨
+    </div>
+
+    <p class="notice">
+      방장이 먼저 들어와야 입장할 수 있어요.
+    </p>
+
+    <label for="nickname">나의 닉네임</label>
+    <input id="nickname" maxlength="15"
+      placeholder="우주에서 사용할 이름을 입력하세요">
+
+    <button class="main-btn" id="joinBtn">
+      입장 요청하기 🚀
+    </button>
+
+    <div class="host-login">
+      <small>🔐 방장 전용 입장</small>
+
+      <label for="hostPassword">방장 암호</label>
+      <input id="hostPassword" type="password"
+        placeholder="방장 암호를 입력하세요">
+
+      <button class="main-btn" id="hostBtn">
+        방장으로 입장
+      </button>
+    </div>
+
+    <div id="status"></div>
+  </section>
+
+  <!-- 화면 2: 입장 대기 -->
+  <section id="waiting" class="panel hidden">
+
+    <div class="orbit">🪐</div>
+
+    <h2>입장 확인 중...</h2>
+
+    <p class="notice">
+      방장이 수락하면 바로 들어가요.
+      <br>
+      잠시만 기다려 주세요! ✨
+    </p>
+
+  </section>
+
+  <!-- 화면 3: 채팅방 -->
+  <section id="chatScreen" class="panel hidden">
+
+    <div class="chat-header">
+      <h2>🚀 SPACE X</h2>
+      <span id="memberCount">참여자 0명</span>
+    </div>
+
+    <p class="subtitle">
+      우주를 사랑하는 사람들의 대화 공간 🌌
+    </p>
+
+    <div id="messages"></div>
+
+    <div class="send-area">
+      <input id="messageInput"
+        placeholder="우주에 메시지를 보내세요..."
+        maxlength="1000">
+      <button id="sendBtn">보내기</button>
+    </div>
+
+    <!-- 방장 전용 기능 -->
+    <div id="adminPanel" class="admin-panel hidden">
+
+      <h3>👑 방장 관리 센터</h3>
+
+      <p>입장을 기다리는 사람</p>
+
+      <div id="pendingList">
+        아직 입장 대기자가 없습니다.
+      </div>
+
+      <button id="closeBtn" class="close-room">
+        🔒 방 닫기
+      </button>
+
+    </div>
+
+  </section>
+
+</div>
+
+<script>
+const socket = io();
+
+const entrance = document.getElementById("entrance");
+const waiting = document.getElementById("waiting");
+const chatScreen = document.getElementById("chatScreen");
+const status = document.getElementById("status");
+
+let isHost = false;
+let myNickname = "";
+
+function showScreen(screen) {
+  entrance.classList.add("hidden");
+  waiting.classList.add("hidden");
+  chatScreen.classList.add("hidden");
+
+  screen.classList.remove("hidden");
+}
+
+function enterChat(host = false) {
+  isHost = host;
+
+  showScreen(chatScreen);
+
+  document.getElementById("adminPanel")
+    .classList.toggle("hidden", !host);
+}
+
+function showStatus(message) {
+  status.textContent = message;
+}
+
+// 일반 사용자 입장 요청
+document.getElementById("joinBtn").onclick = () => {
+  myNickname = document.getElementById("nickname")
+    .value.trim();
+
+  if (!myNickname) {
+    showStatus("닉네임을 입력해 주세요.");
+    return;
+  }
+
+  socket.emit("requestJoin", myNickname);
+};
+
+// 방장 입장
+document.getElementById("hostBtn").onclick = () => {
+  const password =
+    document.getElementById("hostPassword").value;
+
+  if (!password) {
+    showStatus("방장 암호를 입력해 주세요.");
+    return;
+  }
+
+  socket.emit("hostLogin", password);
+};
+
+// 방장 입장 성공
+socket.on("hostAccepted", () => {
+  enterChat(true);
+});
+
+// 입장 대기
+socket.on("waiting", () => {
+  showScreen(waiting);
+});
+
+// 입장 승인
+socket.on("joinAccepted", () => {
+  enterChat(false);
+});
+
+// 입장 거절
+socket.on("joinRejected", () => {
+  showScreen(entrance);
+  showStatus("입장이 거절되었습니다.");
+});
+
+// 오류 메시지
+socket.on("errorMessage", (message) => {
+  showStatus(message);
+});
+
+// 참여자 목록 업데이트
+socket.on("membersUpdate", (members) => {
+  document.getElementById("memberCount").textContent =
+    `참여자 ${members.length}명`;
+});
+
+// 대기자 목록 업데이트
+socket.on("pendingUpdate", (users) => {
+  const list = document.getElementById("pendingList");
+  list.replaceChildren();
+
+  if (users.length === 0) {
+    list.textContent = "아직 입장 대기자가 없습니다.";
+    return;
+  }
+
+  users.forEach(user => {
+    const row = document.createElement("div");
+    row.className = "pending-user";
+
+    const name = document.createElement("span");
+    name.textContent = "👤 " + user.nickname;
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const accept = document.createElement("button");
+    accept.className = "accept";
+    accept.textContent = "수락";
+    accept.onclick = () => {
+      socket.emit("approveUser", user.id);
+    };
+
+    const reject = document.createElement("button");
+    reject.className = "reject";
+    reject.textContent = "거절";
+    reject.onclick = () => {
+      socket.emit("rejectUser", user.id);
+    };
+
+    actions.append(accept, reject);
+    row.append(name, actions);
+    list.appendChild(row);
+  });
+});
+
+// 메시지 전송
+function sendMessage() {
+  const input = document.getElementById("messageInput");
+  const message = input.value.trim();
+
+  if (!message) return;
+
+  socket.emit("sendMessage", message);
+  input.value = "";
+}
+
+document.getElementById("sendBtn").onclick = sendMessage;
+
+document.getElementById("messageInput")
+  .addEventListener("keydown", (event) => {
+    if (event.key === "Enter") sendMessage();
+  });
+
+// 새 메시지 수신
+socket.on("newMessage", (data) => {
+  const messages = document.getElementById("messages");
+
+  const box = document.createElement("div");
+  box.className = "message" + (data.isHost ? " host" : "");
+
+  const name = document.createElement("div");
+  name.className = "name";
+  name.textContent = data.isHost
+    ? "👑 " + data.nickname
+    : data.nickname;
+
+  const time = document.createElement("span");
+  time.className = "time";
+  time.textContent = data.time;
+
+  name.appendChild(time);
+
+  const text = document.createElement("p");
+  text.textContent = data.message;
+
+  box.append(name, text);
+  messages.appendChild(box);
+
+  messages.scrollTop = messages.scrollHeight;
+});
+
+// 방 닫기
+document.getElementById("closeBtn").onclick = () => {
+  if (confirm("정말 채팅방을 닫으시겠습니까?")) {
+    socket.emit("closeRoom");
+  }
+};
+
+// 채팅방 종료
+socket.on("roomClosed", () => {
+  alert("방장이 채팅방을 닫았습니다.");
+  showScreen(entrance);
+  showStatus("이 채팅방은 종료되었습니다.");
+});
+
+</script>
+
+</body>
+</html>
